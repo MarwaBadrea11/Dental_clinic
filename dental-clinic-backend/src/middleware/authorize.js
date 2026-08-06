@@ -10,6 +10,7 @@ export const ROLE_PERMISSIONS = {
     'appointments:update',
     'treatments:*',
     'odontogram:*',
+    'attachments:*', // ✅ تم إضافة صلاحية المرفقات والصور الطبية
     'invoices:read',
     'staff:read',
   ],
@@ -18,6 +19,7 @@ export const ROLE_PERMISSIONS = {
     'patients:*',
     'appointments:*',
     'treatments:*',
+    'attachments:*', // ✅ تم إضافة صلاحية المرفقات ومستندات المرضى
     'invoices:*',
     'payments:*',
     'finance:read',

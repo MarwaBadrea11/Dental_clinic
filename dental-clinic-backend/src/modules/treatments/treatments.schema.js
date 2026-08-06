@@ -1,8 +1,13 @@
 import { z } from 'zod';
 
+const toothNumberSchema = z.preprocess(
+  (val) => (typeof val === 'number' ? String(val) : val),
+  z.string().max(10).optional().nullable()
+);
+
 const ProcedureLineSchema = z.object({
   procedure_id: z.string().uuid(),
-  tooth_number: z.string().max(3).optional().nullable(),
+  tooth_number: toothNumberSchema,
   quantity: z.number().int().min(1).default(1),
   unit_cost: z.number().min(0),
   notes: z.string().optional().nullable(),
@@ -28,7 +33,7 @@ export const UpdateProcedureStatusSchema = z.object({
   status: z.enum(['PENDING', 'DONE', 'SKIPPED']),
   notes: z.string().optional().nullable(),
   performed_at: z.string().datetime({ offset: true }).optional().nullable(),
-  tooth_number: z.string().max(3).optional().nullable(),
+  tooth_number: toothNumberSchema,
 });
 
 export const ListTreatmentPlansSchema = z.object({

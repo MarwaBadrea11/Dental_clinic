@@ -63,12 +63,12 @@ export class TreatmentsRepository {
 
   /** Recalculate estimated_cost from sum of (quantity * unit_cost) for all procedures */
   async recalcEstimatedCost(treatmentPlanId) {
-    const [{ total }] = await this.db('treatment_procedures')
+    const [result] = await this.db('treatment_procedures')
       .where({ treatment_plan_id: treatmentPlanId })
-      .sum(this.db.raw('quantity * unit_cost as total'));
+      .select(this.db.raw('SUM(quantity * unit_cost) as total'));
 
     await this.db('treatment_plans')
       .where({ id: treatmentPlanId })
-      .update({ estimated_cost: total ?? 0 });
+      .update({ estimated_cost: result?.total ?? 0 });
   }
 }

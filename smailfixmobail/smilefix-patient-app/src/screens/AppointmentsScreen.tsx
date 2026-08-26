@@ -273,6 +273,8 @@ export default function AppointmentsScreen({ navigation }: any) {
   const { colors, isDark } = useTheme();
   const { t, isRTL }       = useTranslation();
   const { appointments, setAppointments, removeAppointment, patient } = useAppStore();
+  const isHydrating = useAppStore((s) => s.isHydrating);
+  const authToken   = useAppStore((s) => s.authToken);
   const [tab, setTab]               = useState<TabKey>('upcoming');
   const [loading, setLoading]       = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -309,13 +311,33 @@ export default function AppointmentsScreen({ navigation }: any) {
     setFetchError('');
     try {
       const result = await listAppointments({ patient_id: patient.id });
-      setAppointments(result.appointments.map(adaptAppointment));
+      // result is { appointments: [...], stats: {...} }
+      const list = Array.isArray(result)
+        ? (result as BackendAppointment[])
+        : (result as any).appointments ?? [];
+      setAppointments(list.map(adaptAppointment));
     } catch (err) {
-      setFetchError(err instanceof ApiRequestError && err.status === 0 ? t('networkError') : t('loadingFailed'));
+      if (err instanceof ApiRequestError) {
+        if (err.status === 0) {
+          setFetchError(t('networkError'));
+        } else if (err.status === 401 || err.status === 403) {
+          // Token expired or insufficient permissions — show retry so user can reload
+          setFetchError(t('loadingFailed'));
+        } else {
+          setFetchError(t('loadingFailed'));
+        }
+      } else {
+        setFetchError(t('networkError'));
+      }
     } finally { setLoading(false); setRefreshing(false); }
   }, [patient?.id]);
 
   useFocusEffect(useCallback(() => { fetchAppointments(); }, [fetchAppointments]));
+
+  // Re-fetch if patient was null on first focus and hydrates later
+  useEffect(() => {
+    if (patient?.id) fetchAppointments();
+  }, [patient?.id]);
 
   const nowMs = Date.now();
   const upcoming = appointments.filter((a) => {
@@ -374,13 +396,18 @@ export default function AppointmentsScreen({ navigation }: any) {
           shadowColor:     isDark ? colors.teal : '#000',
         }]}>
 
-          {/* Neon left accent bar */}
-          <View style={[cardStyles.accentBar, { backgroundColor: cfg.text,
+          {/* Neon left accent bar — mirrors to right edge in RTL */}
+          <View style={[cardStyles.accentBar, {
+            backgroundColor: cfg.text,
             shadowColor: cfg.glow,
+            [isRTL ? 'right' : 'left']: 0,
           }]} />
 
           {/* Header */}
-          <View style={[cardStyles.header, { flexDirection: rowDir }]}>
+          <View style={[cardStyles.header, {
+            flexDirection: rowDir,
+            [isRTL ? 'paddingRight' : 'paddingLeft']: 10,
+          }]}>
             {/* Avatar */}
             <View style={[cardStyles.avatar, {
               backgroundColor: isDark ? 'rgba(97,190,197,0.13)' : 'rgba(97,190,197,0.16)',
@@ -414,10 +441,14 @@ export default function AppointmentsScreen({ navigation }: any) {
           {/* Divider */}
           <View style={[cardStyles.divider, {
             backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
+            [isRTL ? 'marginRight' : 'marginLeft']: 10,
           }]} />
 
           {/* Details row */}
-          <View style={[cardStyles.detailsRow, { flexDirection: rowDir }]}>
+          <View style={[cardStyles.detailsRow, {
+            flexDirection: rowDir,
+            [isRTL ? 'paddingRight' : 'paddingLeft']: 10,
+          }]}>
             {/* Treatment */}
             <View style={cardStyles.detailCol}>
               <View style={[cardStyles.detailLabelRow, { flexDirection: rowDir }]}>
@@ -443,7 +474,10 @@ export default function AppointmentsScreen({ navigation }: any) {
 
           {/* Action buttons */}
           {item.status !== 'cancelled' && item.status !== 'completed' ? (
-            <View style={[cardStyles.actions, { flexDirection: rowDir }]}>
+            <View style={[cardStyles.actions, {
+              flexDirection: rowDir,
+              [isRTL ? 'paddingRight' : 'paddingLeft']: 10,
+            }]}>
               {/* View details */}
               <TouchableOpacity
                 style={[cardStyles.primaryBtnWrap, { flex: 1 }]}
@@ -608,12 +642,9 @@ export default function AppointmentsScreen({ navigation }: any) {
               </TouchableOpacity>
             ))}
 
-            {/* Book now pill */}
+            {/* Book now pill — pushed to the logical end of the row */}
             <TouchableOpacity
-              style={[styles.newBtn, {
-                marginLeft: isRTL ? 0 : 'auto' as any,
-                marginRight: isRTL ? 'auto' as any : 0,
-              }]}
+              style={[styles.newBtn, { marginStart: 'auto' as any }]}
               onPress={() => navigation.navigate('Booking')}
               activeOpacity={0.85}
             >
@@ -666,8 +697,12 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 28, fontFamily: 'Manrope_700Bold',
     letterSpacing: -0.7, marginBottom: 14,
+    // textAlign is set inline via `align` — do NOT set a static value here
+    // so RTL/LTR flipping works without fighting the stylesheet.
   },
-  tabRow:  { alignItems: 'center', gap: 8 },
+  // flexDirection set inline via rowDir; flexWrap so "Book Now" pill wraps
+  // gracefully on narrow screens instead of pushing the title off-screen.
+  tabRow:  { alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   tabBtn: {
     paddingHorizontal: 18, paddingVertical: 9,
     borderRadius: 999, borderWidth: 1.5,
@@ -693,12 +728,15 @@ const cardStyles = StyleSheet.create({
     shadowOpacity: 0.14, shadowRadius: 20, elevation: 6,
   },
   accentBar: {
-    position: 'absolute', left: 0, top: 18, bottom: 18,
+    position: 'absolute', top: 18, bottom: 18,
     width: 3.5, borderRadius: 2,
+    // `left` vs `right` is set inline per isRTL — do NOT set either here
+    // or it will override the inline position and clip on one side.
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.70, shadowRadius: 8,
   },
-  header: { alignItems: 'center', paddingLeft: 10 },
+  // paddingLeft/Right set inline per isRTL (paddingStart 10)
+  header: { alignItems: 'center' },
   avatar: {
     width: 48, height: 48, borderRadius: 15,
     alignItems: 'center', justifyContent: 'center',
@@ -715,15 +753,17 @@ const cardStyles = StyleSheet.create({
   },
   badgeText: { fontSize: 9, fontWeight: '700', fontFamily: 'Inter_600SemiBold', letterSpacing: 0.6, textTransform: 'uppercase' },
 
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: 13, marginLeft: 10 },
+  // paddingLeft/Right applied inline per isRTL
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: 13 },
 
-  detailsRow: { justifyContent: 'space-between', paddingLeft: 10 },
+  detailsRow: { justifyContent: 'space-between' },
   detailCol:  { flex: 1 },
   detailLabelRow: { alignItems: 'center', gap: 4, marginBottom: 4 },
   detailLabel:  { fontSize: 9, fontWeight: '700', fontFamily: 'Inter_600SemiBold', letterSpacing: 0.9, textTransform: 'uppercase' },
   detailValue:  { fontSize: 13, fontWeight: '600', fontFamily: 'Manrope_600SemiBold' },
 
-  actions: { gap: 9, marginTop: 14, paddingLeft: 10 },
+  // gap + paddingStart applied inline per isRTL
+  actions: { gap: 9, marginTop: 14 },
   primaryBtnWrap: { borderRadius: 12, overflow: 'hidden' },
   primaryBtnGrad: { height: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
   primaryBtnText: { fontSize: 13, color: '#fff', fontWeight: '700', fontFamily: 'Inter_600SemiBold', letterSpacing: 0.2 },

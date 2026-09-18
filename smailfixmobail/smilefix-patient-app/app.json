@@ -27,7 +27,6 @@
         "backgroundColor": "#61bec5"
       },
       "package": "com.smilefix.patient",
-<<<<<<< HEAD
       "edgeToEdgeEnabled": true,
       "usesCleartextTraffic": true
     },

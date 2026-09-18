@@ -13,6 +13,10 @@ dist/
 build/
 .expo/
 
+# Electron app build output (large binaries — never commit)
+smilefix-app/release/
+smilefix-app/dist/
+
 # Logs
 *.log
 npm-debug.log*

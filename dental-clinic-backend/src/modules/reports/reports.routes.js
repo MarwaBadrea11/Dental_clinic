@@ -41,14 +41,14 @@ export async function reportsRoutes(fastify) {
     schema: { query: InventoryReportSchema.merge(ExportQuerySchema) }
   }, exportInventoryReportHandler);
 
-  // Payroll
-  fastify.get('/payroll', { 
-    preHandler: [authenticate, authorize('staff:*')],
+  // Payroll - TX-08: clinic-isolated (staff/salary_records now have clinic_id)
+  fastify.get('/payroll', {
+    preHandler: [authenticate, attachClinicContext, authorize('staff:*')],
     schema: { query: PayrollReportSchema }
   }, getPayrollReportHandler);
 
-  fastify.get('/payroll/export', { 
-    preHandler: [authenticate, authorize('staff:*')],
+  fastify.get('/payroll/export', {
+    preHandler: [authenticate, attachClinicContext, authorize('staff:*')],
     schema: { query: PayrollReportSchema.merge(ExportQuerySchema) }
   }, exportPayrollReportHandler);
 

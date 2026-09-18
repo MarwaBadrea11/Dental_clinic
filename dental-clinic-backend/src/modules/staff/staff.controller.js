@@ -11,7 +11,8 @@ import {
 import { successResponse, errorResponse } from '../../utils/response.js';
 
 function getService(request) {
-  return new StaffService(new StaffRepository(request.server.db));
+  // TX-08: Pass clinicId from JWT context to repository for clinic isolation
+  return new StaffService(new StaffRepository(request.server.db, request.clinicId));
 }
 
 function parseValidation(schema, body, reply) {

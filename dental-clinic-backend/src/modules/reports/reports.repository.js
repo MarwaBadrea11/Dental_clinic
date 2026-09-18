@@ -3,12 +3,11 @@
  * All heavy, multi-table Knex queries for the reporting system.
  *
  * TX-06: financialSummary() is clinic-isolated (invoices/payments have clinic_id).
- * TX-07: inventorySummary() is NOW clinic-isolated (inventory has clinic_id).
- * 
+ * TX-07: inventorySummary() is clinic-isolated (inventory has clinic_id).
+ * TX-08: payrollSummary() is NOW clinic-isolated (staff/salary_records have clinic_id).
+ *
  * REMAINING GAPS (not yet isolated):
- * - payrollSummary() - staff/salary_records/attendance_logs lack clinic_id
- * - auditLogs() - audit_logs table lacks clinic_id
- * These require separate TX work (TX-08+).
+ * - auditLogs() - audit_logs table lacks clinic_id (TX-09+)
  */
 export class ReportsRepository {
   /**
@@ -124,7 +123,7 @@ export class ReportsRepository {
     return { summary, items };
   }
 
-  // ─── Payroll Report (تمت المعالجة) ──────────────────────────────────────────
+  // ─── Payroll Report ────────────────────────────────────────────────────────
 
   async payrollSummary(params = {}) {
     const now = new Date();
@@ -148,8 +147,13 @@ export class ReportsRepository {
       targetMonthStr = `${year}-${String(mon).padStart(2, '0')}`;
     }
 
+    // TX-08: Both salary_records and staff are filtered by clinic_id.
+    // The join is safe: sr.clinic_id = s.clinic_id is guaranteed by the
+    // migration backfill, but we filter on sr.clinic_id explicitly so the
+    // query plan uses the index and we don't rely on join transitivity.
     const records = await this.db('salary_records as sr')
       .join('staff as s', 'sr.staff_id', 's.id')
+      .where('sr.clinic_id', this.clinicId)  // TX-08: clinic isolation
       .select(
         's.id as staff_id',
         's.full_name',
@@ -165,23 +169,25 @@ export class ReportsRepository {
       .whereNull('s.deleted_at')
       .where('sr.year', year)
       .where('sr.month', mon)
-      .orderBy('s.role').orderBy('s.full_name');
+      .orderBy('s.role')
+      .orderBy('s.full_name');
 
     const [totals] = await this.db('salary_records')
+      .where('clinic_id', this.clinicId)  // TX-08: clinic isolation
       .where('year', year)
       .where('month', mon)
       .select(
         this.db.raw('COALESCE(SUM(base_salary), 0)::float AS total_base'),
-        this.db.raw('COALESCE(SUM(bonus), 0)::float     AS total_bonuses'),
-        this.db.raw('COALESCE(SUM(deductions), 0)::float  AS total_deductions'),
+        this.db.raw('COALESCE(SUM(bonus), 0)::float AS total_bonuses'),
+        this.db.raw('COALESCE(SUM(deductions), 0)::float AS total_deductions'),
         this.db.raw('COALESCE(SUM(base_salary + bonus - deductions), 0)::float AS total_net'),
         this.db.raw('COUNT(*)::int AS headcount')
       );
 
-    return { 
-      month: targetMonthStr, 
-      totals: totals || { headcount: 0, total_base: 0, total_bonuses: 0, total_deductions: 0, total_net: 0 }, 
-      records: records || [] 
+    return {
+      month: targetMonthStr,
+      totals: totals || { headcount: 0, total_base: 0, total_bonuses: 0, total_deductions: 0, total_net: 0 },
+      records: records || [],
     };
   }
 

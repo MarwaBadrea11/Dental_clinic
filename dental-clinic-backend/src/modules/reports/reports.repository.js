@@ -1,17 +1,31 @@
 /**
  * ReportsRepository
  * All heavy, multi-table Knex queries for the reporting system.
+ *
+ * TX-06: financialSummary() is clinic-isolated (invoices/payments have clinic_id).
+ * TX-07: inventorySummary() is NOW clinic-isolated (inventory has clinic_id).
+ * 
+ * REMAINING GAPS (not yet isolated):
+ * - payrollSummary() - staff/salary_records/attendance_logs lack clinic_id
+ * - auditLogs() - audit_logs table lacks clinic_id
+ * These require separate TX work (TX-08+).
  */
 export class ReportsRepository {
-  /** @param {import('knex').Knex} db */
-  constructor(db) {
+  /**
+   * @param {import('knex').Knex} db
+   * @param {string} [clinicId] - required for financialSummary()
+   */
+  constructor(db, clinicId) {
     this.db = db;
+    this.clinicId = clinicId;
   }
 
   // ─── Financial Report ──────────────────────────────────────────────────────
 
   async financialSummary({ from, to } = {}) {
-    const base = this.db('invoices').whereNotIn('status', ['DRAFT', 'CANCELLED']);
+    const base = this.db('invoices')
+      .where('clinic_id', this.clinicId)  // TX-06: Clinic isolation
+      .whereNotIn('status', ['DRAFT', 'CANCELLED']);
     if (from) base.where('created_at', '>=', from);
     if (to)   base.where('created_at', '<=', `${to}T23:59:59Z`);
 
@@ -33,6 +47,7 @@ export class ReportsRepository {
 
     const byMethod = await this.db('payments as p')
       .join('invoices as i', 'p.invoice_id', 'i.id')
+      .where('p.clinic_id', this.clinicId)  // TX-06: Clinic isolation
       .modify((q) => {
         if (from) q.where('p.paid_at', '>=', from);
         if (to)   q.where('p.paid_at', '<=', `${to}T23:59:59Z`);
@@ -44,6 +59,7 @@ export class ReportsRepository {
       .orderBy('total', 'desc');
 
     const topProcedures = await this.db('invoices as i')
+      .where('i.clinic_id', this.clinicId)  // TX-06: Clinic isolation
       .modify((q) => {
         if (from) q.where('i.created_at', '>=', from);
         if (to)   q.where('i.created_at', '<=', `${to}T23:59:59Z`);
@@ -65,7 +81,15 @@ export class ReportsRepository {
   // ─── Inventory Report ──────────────────────────────────────────────────────
 
   async inventorySummary({ category, lowStockOnly } = {}) {
+    // TX-07: OLD - no clinic_id filter (was one of the 3 known gaps from TX-05/06)
+    // const q = this.db('inventory as ii')
+    //   .select(...)
+    //   .whereNull('ii.deleted_at')
+    //   .orderBy('ii.material_name');
+    
+    // TX-07: NEW - filter by clinic_id (closes inventorySummary gap)
     const q = this.db('inventory as ii')
+      .where('ii.clinic_id', this.clinicId)
       .select(
         'ii.id', 'ii.material_name as name', 'ii.quantity', 'ii.unit',
         'ii.min_stock_alert as reorder_level', 'ii.unit_price as unit_cost',
@@ -81,7 +105,14 @@ export class ReportsRepository {
 
     const items = await q;
 
+    // TX-07: OLD - summary query had no clinic_id filter
+    // const [summary] = await this.db('inventory')
+    //   .whereNull('deleted_at')
+    //   .select(...)
+    
+    // TX-07: NEW - filter summary aggregates by clinic_id
     const [summary] = await this.db('inventory')
+      .where('clinic_id', this.clinicId)
       .whereNull('deleted_at')
       .select(
         this.db.raw('COUNT(*)::int AS total_items'),

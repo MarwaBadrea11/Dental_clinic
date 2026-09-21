@@ -1,5 +1,6 @@
-import { authenticate } from '../../middleware/authenticate.js';
-import { authorize } from '../../middleware/authorize.js';
+import { authenticate }        from '../../middleware/authenticate.js';
+import { authorize }           from '../../middleware/authorize.js';
+import { attachClinicContext } from '../../middleware/clinicContext.js';
 import {
   listNotesHandler,
   createNoteHandler,
@@ -13,11 +14,14 @@ import {
  *   POST   /api/v1/patients/:patientId/notes
  *   DELETE /api/v1/patients/:patientId/notes/:noteId
  *
+ * TX-11: attachClinicContext added to every route for clinic isolation.
+ *
  * @param {import('fastify').FastifyInstance} fastify
  */
 export async function notesRoutes(fastify) {
-  const read  = [authenticate, authorize('patients:read')];
-  const write = [authenticate, authorize('patients:*')];
+  // TX-11: attachClinicContext ensures request.clinicId is always set
+  const read  = [authenticate, attachClinicContext, authorize('patients:read')];
+  const write = [authenticate, attachClinicContext, authorize('patients:*')];
 
   fastify.get(
     '/:patientId/notes',

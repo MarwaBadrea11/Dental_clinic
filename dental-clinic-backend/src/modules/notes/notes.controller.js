@@ -1,4 +1,4 @@
-import { NotesService } from './notes.service.js';
+import { NotesService }    from './notes.service.js';
 import { NotesRepository } from './notes.repository.js';
 import { successResponse, errorResponse } from '../../utils/response.js';
 import { z } from 'zod';
@@ -18,8 +18,14 @@ const CreateNoteSchema = z.object({
 
 // ── Helper ────────────────────────────────────────────────────────────────────
 
+// TX-11: Pass clinicId from JWT context (set by attachClinicContext) to
+// repository and service for clinic isolation.
 function getService(request) {
-  return new NotesService(new NotesRepository(request.server.db));
+  return new NotesService(
+    new NotesRepository(request.server.db, request.clinicId),
+    request.server.db,
+    request.clinicId,
+  );
 }
 
 // ── Handlers ──────────────────────────────────────────────────────────────────

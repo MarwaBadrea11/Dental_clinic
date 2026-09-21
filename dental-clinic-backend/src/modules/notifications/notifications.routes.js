@@ -1,5 +1,6 @@
-import { authenticate } from '../../middleware/authenticate.js';
-import { authorize }    from '../../middleware/authorize.js';
+import { authenticate }        from '../../middleware/authenticate.js';
+import { authorize }           from '../../middleware/authorize.js';
+import { attachClinicContext } from '../../middleware/clinicContext.js';
 import {
   listNotificationsHandler,
   unreadCountHandler,
@@ -27,8 +28,9 @@ import {
  * @param {import('fastify').FastifyInstance} fastify
  */
 export async function notificationsRoutes(fastify) {
-  const auth      = [authenticate];
-  const authWrite = [authenticate, authorize('notifications:write')];
+  // TX-10: attachClinicContext added to every route for clinic isolation
+  const auth      = [authenticate, attachClinicContext];
+  const authWrite = [authenticate, attachClinicContext, authorize('notifications:write')];
 
   // ── Read endpoints ────────────────────────────────────────────────────────
   fastify.get('/',             { preHandler: auth }, listNotificationsHandler);

@@ -7,6 +7,10 @@ import { AppError, NotFoundError } from '../../utils/errors.js';
  * The static helper `NotificationsService.push()` is a convenience
  * for creating a notification from anywhere in the codebase without
  * instantiating the full class.
+ *
+ * TX-10: The repository now requires a clinicId. Every public method that
+ * needs to create or query notifications must receive one through the repo.
+ * NotificationsService.push() now requires an explicit clinicId parameter.
  */
 export class NotificationsService {
   /** @param {import('./notifications.repository.js').NotificationsRepository} repo */
@@ -70,7 +74,7 @@ export class NotificationsService {
    * Prefer `NotificationsService.push()` when calling from other modules.
    *
    * @param {object} payload
-   * @param {string|null} payload.userId      - null = broadcast
+   * @param {string|null} payload.userId      - null = clinic-scoped broadcast
    * @param {string}      payload.type        - system | appointment | inventory | finance | schedule
    * @param {string}      payload.severity    - error | warning | success | info | neutral
    * @param {string}      payload.title
@@ -100,20 +104,29 @@ export class NotificationsService {
   /**
    * Push a notification from anywhere in the codebase.
    *
+   * TX-10: clinicId is now a required second parameter. All callers (e.g.
+   * appointmentReminder.js) must supply it. Without it notifications cannot be
+   * stored because the clinic_id column is NOT NULL.
+   *
    * Usage:
    *   import { NotificationsService } from '../notifications/notifications.service.js'
-   *   await NotificationsService.push(db, { userId, type: 'inventory', severity: 'warning', title: '...', message: '...' })
+   *   await NotificationsService.push(db, clinicId, { userId, type: 'appointment', ... })
    *
    * Swallows errors so callers don't need try/catch — notification delivery
    * is non-critical and must never break the originating request.
    *
    * @param {import('knex').Knex} db
-   * @param {object} payload  - same shape as create()
+   * @param {string}              clinicId  — TX-10: required, must not be null
+   * @param {object}              payload   - same shape as create()
    */
-  static async push(db, payload) {
+  static async push(db, clinicId, payload) {
+    if (!clinicId) {
+      console.error('[NotificationsService.push] clinicId is required — notification dropped');
+      return;
+    }
     try {
       const { NotificationsRepository } = await import('./notifications.repository.js');
-      const svc = new NotificationsService(new NotificationsRepository(db));
+      const svc = new NotificationsService(new NotificationsRepository(db, clinicId));
       return await svc.create(payload);
     } catch (err) {
       // Log but never propagate — notification failure must not break the caller

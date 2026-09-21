@@ -60,11 +60,12 @@ export async function runAppointmentReminderJob(db, log) {
   const windowEnd   = new Date(now.getTime() + 121 * 60 * 1000);
 
   // Find qualifying appointments that haven't had their 2-hour reminder sent yet
+  // TX-10: select clinic_id so it can be passed to NotificationsService.push()
   const appointments = await db('appointments')
     .whereIn('status', ['CONFIRMED', 'SCHEDULED'])
     .whereBetween('scheduled_at', [windowStart, windowEnd])
     .whereRaw(`(metadata->>'reminder_2h_sent') IS DISTINCT FROM 'true'`)
-    .select('id', 'patient_id', 'dentist_id', 'scheduled_at', 'notes', 'metadata');
+    .select('id', 'patient_id', 'dentist_id', 'clinic_id', 'scheduled_at', 'notes', 'metadata');
 
   if (appointments.length === 0) return;
 
@@ -87,7 +88,9 @@ export async function runAppointmentReminderJob(db, log) {
           weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
         });
 
-        await NotificationsService.push(db, {
+        // TX-10: pass appt.clinic_id so the notification is stored under the
+        // correct clinic — push() now requires clinicId as the second argument.
+        await NotificationsService.push(db, appt.clinic_id, {
           userId,
           type:        'appointment',
           severity:    'info',

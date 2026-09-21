@@ -28,8 +28,16 @@ const ListQuerySchema = z.object({
 
 // ── Helper ────────────────────────────────────────────────────────────────────
 
+// TX-10: Pass clinicId from JWT context to repository for clinic isolation
 function getService(request) {
-  return new NotificationsService(new NotificationsRepository(request.server.db));
+  return new NotificationsService(
+    new NotificationsRepository(request.server.db, request.clinicId),
+  );
+}
+
+// TX-10: Direct repo access (used by unreadCountHandler) also needs clinicId
+function getRepo(request) {
+  return new NotificationsRepository(request.server.db, request.clinicId);
 }
 
 // ── Handlers ──────────────────────────────────────────────────────────────────
@@ -56,8 +64,9 @@ export async function listNotificationsHandler(request, reply) {
  * Calls countUnread directly — avoids running the full findByUser query.
  */
 export async function unreadCountHandler(request, reply) {
-  const userId = request.user.sub;
-  const repo   = new NotificationsRepository(request.server.db);
+  const userId      = request.user.sub;
+  // TX-10: use getRepo() so countUnread is clinic-scoped
+  const repo        = getRepo(request);
   const unreadCount = await repo.countUnread(userId);
   return reply.status(200).send(successResponse({ unreadCount }));
 }
@@ -157,7 +166,6 @@ export async function getPreferencesHandler(request, reply) {
   const user = await db('users').where({ id: userId }).select('notification_preferences').first();
   if (!user) throw new NotFoundError('User not found');
 
-  // notification_preferences may be stored as a string (some PG drivers) or object
   const prefs =
     typeof user.notification_preferences === 'string'
       ? JSON.parse(user.notification_preferences)
@@ -184,7 +192,6 @@ export async function updatePreferencesHandler(request, reply) {
   const userId = request.user.sub;
   const db     = request.server.db;
 
-  // Read current prefs, deep-merge with the incoming patch
   const user = await db('users').where({ id: userId }).select('notification_preferences').first();
   if (!user) throw new NotFoundError('User not found');
 

@@ -195,6 +195,7 @@ export class ReportsRepository {
 
   async auditLogs({ resource, resourceId, userId, action, from, to, page = 1, limit = 50 } = {}) {
     const q = this.db('audit_logs as al')
+      .where('al.clinic_id', this.clinicId)  // TX-13: clinic isolation — each admin sees only their own trail
       .leftJoin('users as u', 'al.user_id', 'u.id')
       .select(
         'al.id', 'al.action', 'al.resource', 'al.resource_id',

@@ -79,6 +79,7 @@ export class AuthService {
       newValue: { id: user.id, email: user.email, role: user.role },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+      clinicId: user.clinic_id ?? null,   // TX-13: stamp clinic_id
     });
 
     // ── Auto-create patient record for self-registering patients ──────────────
@@ -125,6 +126,7 @@ export class AuthService {
           resourceId: user.email,
           ipAddress: meta.ipAddress,
           userAgent: meta.userAgent,
+          clinicId: user.clinic_id ?? null,  // TX-13: stamp clinic_id (user identified)
         });
       }
       throw new AuthenticationError('Invalid credentials');
@@ -161,6 +163,7 @@ export class AuthService {
       resourceId: user.id,
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+      clinicId: user.clinic_id ?? null,  // TX-13: stamp clinic_id
     });
 
     return { accessToken, refreshToken: rawRefreshToken, user: formatPublicUser(user) };
@@ -221,6 +224,7 @@ export class AuthService {
       resourceId: accessTokenPayload.sub,
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+      clinicId: accessTokenPayload.clinic_id ?? null,  // TX-13: clinic_id is in JWT payload
     });
   }
 
@@ -246,6 +250,7 @@ export class AuthService {
       newValue: { passwordChanged: true },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+      clinicId: user.clinic_id ?? null,  // TX-13: stamp clinic_id
     });
 
     return { success: true, message: 'Password updated successfully' };

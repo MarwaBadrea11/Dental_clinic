@@ -9,6 +9,12 @@
  *   - resource:   first path segment after /api/v1/  (e.g. "patients")
  *   - resourceId: second path segment if it looks like a UUID
  *   - userId:     from request.user.sub (set by authenticate middleware)
+ *   - clinicId:   from request.user.clinic_id (always present in JWT after TX-02)
+ *
+ * TX-13: AuditService now requires clinicId. We source it from the JWT payload
+ * (request.user.clinic_id) so the audit row is always clinic-scoped.
+ * If clinic_id is absent from the token (pre-TX-02 token), the hook skips
+ * writing — same defence-in-depth approach used by attachClinicContext.
  *
  * Controllers that need richer old/new values should call AuditService.log()
  * directly — this hook only captures the lightweight "who did what" layer.
@@ -49,10 +55,15 @@ async function auditHookPlugin(fastify) {
     if (!action) return;                          // skip GET / HEAD / OPTIONS
     if (reply.statusCode < 200 || reply.statusCode >= 300) return; // skip errors
 
+    // TX-13: clinic_id is required — skip audit write for pre-TX-02 tokens
+    const clinicId = request.user?.clinic_id;
+    if (!clinicId) return;
+
     const { resource, resourceId } = parseRoute(request.url);
     const userId = request.user?.sub ?? null;
 
-    const audit = new AuditService(request.server.db);
+    // TX-13: pass clinicId to AuditService constructor so every row is clinic-scoped
+    const audit = new AuditService(request.server.db, clinicId);
     await audit.log({
       action,
       resource,

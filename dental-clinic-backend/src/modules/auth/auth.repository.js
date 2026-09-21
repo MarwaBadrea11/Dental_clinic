@@ -103,16 +103,25 @@ export class AuthRepository {
 
   // ─── Audit log ───────────────────────────────────────────────────────────────
 
-  async createAuditLog({ userId, action, resource, resourceId, previousValue, newValue, ipAddress, userAgent }) {
+  /**
+   * TX-13: clinicId is now required. Every audit row must be clinic-scoped.
+   * Callers that don't yet have a resolved clinicId (e.g. LOGIN_FAILED before
+   * the user is identified) should pass the default/system clinic id or omit
+   * and let the value be NULL — the migration backfill assigned those rows to
+   * the default clinic, but going forward callers should always supply it.
+   */
+  async createAuditLog({ userId, action, resource, resourceId, previousValue, newValue, ipAddress, userAgent, clinicId }) {
+    // TX-13: stamp clinic_id — fire-and-forget errors are swallowed by callers
     await this.db('audit_logs').insert({
-      user_id: userId ?? null,
+      clinic_id:      clinicId ?? null,
+      user_id:        userId ?? null,
       action,
       resource,
-      resource_id: resourceId ?? null,
+      resource_id:    resourceId ?? null,
       previous_value: previousValue ? JSON.stringify(previousValue) : null,
-      new_value: newValue ? JSON.stringify(newValue) : null,
-      ip_address: ipAddress ?? null,
-      user_agent: userAgent ?? null,
+      new_value:      newValue ? JSON.stringify(newValue) : null,
+      ip_address:     ipAddress ?? null,
+      user_agent:     userAgent ?? null,
     });
   }
 

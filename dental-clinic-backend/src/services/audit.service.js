@@ -4,8 +4,12 @@
  * Reusable service for writing to the audit_logs table.
  * Designed to be injected anywhere — Fastify hooks, controllers, auth flows.
  *
+ * TX-13: The constructor now requires clinicId. Every audit row MUST be
+ * stamped with the acting user's clinic_id so audit logs can be scoped
+ * per-clinic in reports and admin views.
+ *
  * Usage:
- *   const audit = new AuditService(request.server.db);
+ *   const audit = new AuditService(request.server.db, request.user.clinic_id);
  *   await audit.log({ action: 'UPDATE', resource: 'patients', resourceId: id,
  *                     userId: request.user.sub, previousValue: old, newValue: updated,
  *                     ip: request.ip, userAgent: request.headers['user-agent'] });
@@ -26,20 +30,29 @@
  */
 
 export class AuditService {
-  /** @param {import('knex').Knex} db */
-  constructor(db) {
+  /**
+   * @param {import('knex').Knex} db
+   * @param {string} clinicId  — TX-13: required; every audit row must be clinic-scoped
+   */
+  constructor(db, clinicId) {
     this.db = db;
+    this.clinicId = clinicId;
   }
 
   /**
    * Write a single audit entry. Fire-and-forget safe — errors are swallowed so
    * a logging failure never breaks the main request.
+   *
+   * TX-13: clinic_id is stamped from this.clinicId — never trusted from the entry.
+   *
    * @param {AuditEntry} entry
    * @returns {Promise<void>}
    */
   async log(entry) {
     try {
+      // TX-13: strip any caller-supplied clinic_id and stamp from this.clinicId
       await this.db('audit_logs').insert({
+        clinic_id:      this.clinicId,
         user_id:        entry.userId   ?? null,
         action:         entry.action,
         resource:       entry.resource,
@@ -57,12 +70,15 @@ export class AuditService {
 
   /**
    * Query audit logs with optional filters.
+   * TX-13: scoped to this.clinicId so each clinic only sees its own trail.
+   *
    * @param {{ resource?: string, resourceId?: string, userId?: string,
    *           action?: AuditAction, from?: string, to?: string,
    *           page?: number, limit?: number }} filters
    */
   async query({ resource, resourceId, userId, action, from, to, page = 1, limit = 50 } = {}) {
     const q = this.db('audit_logs as al')
+      .where('al.clinic_id', this.clinicId)  // TX-13: clinic isolation
       .leftJoin('users as u', 'al.user_id', 'u.id')
       .select(
         'al.id', 'al.action', 'al.resource', 'al.resource_id',

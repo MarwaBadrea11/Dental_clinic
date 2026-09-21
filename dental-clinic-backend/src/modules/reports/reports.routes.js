@@ -52,9 +52,9 @@ export async function reportsRoutes(fastify) {
     schema: { query: PayrollReportSchema.merge(ExportQuerySchema) }
   }, exportPayrollReportHandler);
 
-  // Audit logs — ADMIN only
-  fastify.get('/audit-logs', { 
-    preHandler: [authenticate, authorize('*')],
+  // Audit logs — ADMIN only; TX-13: attachClinicContext scopes results to requesting clinic
+  fastify.get('/audit-logs', {
+    preHandler: [authenticate, attachClinicContext, authorize('*')],
     schema: { query: AuditLogQuerySchema }
   }, getAuditLogsHandler);
 }

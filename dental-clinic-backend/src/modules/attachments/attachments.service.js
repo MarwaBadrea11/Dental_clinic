@@ -24,16 +24,59 @@ function inferImageType(mimeType, fileName) {
 }
 
 export class AttachmentsService {
-  /** @param {import('./attachments.repository.js').AttachmentsRepository} repo */
-  constructor(repo) {
+  /**
+   * @param {import('./attachments.repository.js').AttachmentsRepository} repo
+   * @param {import('knex').Knex} db       — TX-12: needed for patient ownership check
+   * @param {string}             clinicId  — TX-12: used to validate patient belongs here
+   */
+  constructor(repo, db, clinicId) {
     this.repo = repo;
+    this.db = db;
+    this.clinicId = clinicId;
   }
 
+  // ── Private guard ──────────────────────────────────────────────────────────
+
+  /**
+   * TX-12: Verify the patient belongs to this clinic before operating on their images.
+   * Prevents cross-clinic data access via a guessed/enumerated patient UUID.
+   *
+   * @param {string} patientId
+   * @throws {NotFoundError} if patient does not exist in this clinic
+   */
+  async _assertPatientBelongsToClinic(patientId) {
+    const patient = await this.db('patients')
+      .where({ id: patientId, clinic_id: this.clinicId })
+      .first('id');
+
+    if (!patient) {
+      throw new NotFoundError('Patient not found');
+    }
+  }
+
+  // ── Public API ─────────────────────────────────────────────────────────────
+
+  /**
+   * Return all attachments for a patient in this clinic.
+   * TX-12: validates patient belongs to this clinic before querying.
+   *
+   * @param {string} patientId
+   */
   async listByPatient(patientId) {
+    // TX-12: guard patient ownership — returns 404 for cross-clinic patients
+    await this._assertPatientBelongsToClinic(patientId);
     return this.repo.findByPatientId(patientId);
   }
 
+  /**
+   * Upload a file and create a medical_images record.
+   * TX-12: validates patient belongs to this clinic before writing.
+   * clinic_id is stamped by the repository — never trusted from the caller.
+   */
   async upload({ patientId, uploadedBy, file, treatmentPlanId, appointmentId, toothNumber, notes }) {
+    // TX-12: guard patient ownership before accepting any file upload
+    await this._assertPatientBelongsToClinic(patientId);
+
     const { filename, mimetype, file: stream } = file;
 
     if (!ALLOWED_MIME_TYPES.has(mimetype)) {
@@ -83,16 +126,24 @@ export class AttachmentsService {
     }
   }
 
+  /**
+   * Delete an attachment by id.
+   * TX-12: findById is clinic-scoped — returns undefined for cross-clinic IDs,
+   * which surfaces as NotFoundError (same as a non-existent record).
+   *
+   * @param {string} id
+   */
   async delete(id) {
+    // TX-12: findById is clinic-scoped so cross-clinic IDs return undefined → 404
     const record = await this.repo.findById(id);
     if (!record) throw new NotFoundError('Attachment not found');
 
     // حذف الملف فيزيائياً
     const filePath = join(UPLOADS_DIR, record.storage_key);
     if (existsSync(filePath)) {
-        await unlink(filePath);
+      await unlink(filePath);
     }
-    
+
     // تنفيذ الحذف المنطقي (Soft Delete)
     await this.repo.deleteById(id);
   }

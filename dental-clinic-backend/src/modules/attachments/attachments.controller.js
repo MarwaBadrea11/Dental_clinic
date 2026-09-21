@@ -1,14 +1,20 @@
 import { createReadStream } from 'node:fs';
 import { join } from 'node:path';
-import { AttachmentsService } from './attachments.service.js';
+import { AttachmentsService }    from './attachments.service.js';
 import { AttachmentsRepository } from './attachments.repository.js';
 import { successResponse, errorResponse } from '../../utils/response.js';
 import { env } from '../../config/env.js';
 
 const UPLOADS_DIR = join(process.cwd(), env.UPLOAD_DIR);
 
+// TX-12: Pass clinicId from JWT context (set by attachClinicContext) to
+// repository and service for clinic isolation.
 function getService(request) {
-  return new AttachmentsService(new AttachmentsRepository(request.server.db));
+  return new AttachmentsService(
+    new AttachmentsRepository(request.server.db, request.clinicId),
+    request.server.db,
+    request.clinicId,
+  );
 }
 
 export async function listAttachmentsHandler(request, reply) {
@@ -60,7 +66,8 @@ export async function deleteAttachmentHandler(request, reply) {
 
 export async function downloadAttachmentHandler(request, reply) {
   const { attachmentId } = request.params;
-  const repo = new AttachmentsRepository(request.server.db);
+  // TX-12: scope repo to this clinic so cross-clinic attachment IDs return undefined
+  const repo = new AttachmentsRepository(request.server.db, request.clinicId);
   const record = await repo.findById(attachmentId);
 
   if (!record) {

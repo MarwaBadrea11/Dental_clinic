@@ -4,8 +4,13 @@ import { UpdateToothSchema, VALID_FDI_TEETH } from './odontogram.schema.js';
 import { z } from 'zod';
 import { successResponse, errorResponse } from '../../utils/response.js';
 
+// TX-09: Pass clinicId from JWT context to repository for clinic isolation
 function getService(request) {
-  return new OdontogramService(new OdontogramRepository(request.server.db));
+  return new OdontogramService(
+    new OdontogramRepository(request.server.db, request.clinicId),
+    request.server.db,
+    request.clinicId,
+  );
 }
 
 function parseValidation(schema, data, reply) {

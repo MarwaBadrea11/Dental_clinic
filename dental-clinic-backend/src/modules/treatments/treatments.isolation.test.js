@@ -38,7 +38,10 @@ describe('TX-04: Treatments Module - Clinic Isolation', () => {
 
   beforeEach(async () => {
     // Clean up ALL this test file's data (including test-created rows)
-    // FK order: treatment_procedures → treatment_plans → procedure_catalog, patients → users → clinics
+    // FK order: invoices → treatment_procedures → treatment_plans → procedure_catalog, patients → users → clinics
+    await db('invoices').whereIn('treatment_plan_id',
+      db('treatment_plans').where('title', 'LIKE', 'TX04TREAT%').select('id')
+    ).del();
     await db('treatment_procedures').whereIn('treatment_plan_id',
       db('treatment_plans').where('title', 'LIKE', 'TX04TREAT%').select('id')
     ).del();
@@ -349,6 +352,54 @@ describe('TX-04: Treatments Module - Clinic Isolation', () => {
       const body = JSON.parse(res.body);
       expect(body.success).toBe(false);
       expect(body.error).toContain('procedures');
+    });
+  });
+
+  describe('PATCH /api/v1/treatments/:id - Complete plan → auto-generated invoice clinic_id (TX-04 fix)', () => {
+    it('🔒 REGRESSION: auto-generated invoice is stamped with the requesting clinic_id, not NULL', async () => {
+      // Create a plan with one procedure so _generateInvoice has line items to work with
+      const createRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/treatments',
+        headers: { authorization: `Bearer ${tokenA}` },
+        payload: {
+          patient_id: patientA.id,
+          dentist_id: dentistA.id,
+          title: 'TX04TREAT_InvoiceStamp_A',
+          procedures: [{ procedure_id: procedureA.id, unit_cost: 100, quantity: 1 }],
+        },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const planId = JSON.parse(createRes.body).data.id;
+
+      // Mark the procedure DONE first (required so _generateInvoice has doneProcedures)
+      const procedures = await db('treatment_procedures').where({ treatment_plan_id: planId });
+      expect(procedures.length).toBeGreaterThan(0);
+      await db('treatment_procedures')
+        .where({ treatment_plan_id: planId })
+        .update({ status: 'DONE', performed_at: new Date() });
+
+      // Mark plan COMPLETED — this triggers _generateInvoice via InvoicesRepository
+      const completeRes = await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/treatments/${planId}`,
+        headers: { authorization: `Bearer ${tokenA}` },
+        payload: { status: 'COMPLETED' },
+      });
+      expect(completeRes.statusCode).toBe(200);
+
+      // Verify the auto-generated invoice has clinic_id = clinicA.id (not NULL, not clinicB.id)
+      const invoice = await db('invoices')
+        .where({ treatment_plan_id: planId })
+        .first();
+
+      expect(invoice).toBeDefined();
+      expect(invoice.clinic_id).toBe(clinicA.id);
+      expect(invoice.clinic_id).not.toBeNull();
+      expect(invoice.clinic_id).not.toBe(clinicB.id);
+
+      // Cleanup
+      await db('invoices').where({ treatment_plan_id: planId }).del();
     });
   });
 

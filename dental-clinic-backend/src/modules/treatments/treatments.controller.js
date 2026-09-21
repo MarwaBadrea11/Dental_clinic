@@ -11,9 +11,13 @@ import { successResponse, errorResponse } from '../../utils/response.js';
 
 function getService(request) {
   // TX-04: Pass clinic_id from request to repository
+  // TX-04 FIX: InvoicesRepository also requires clinicId — it is used by
+  // _generateInvoice() when a plan is marked COMPLETED, and its create()
+  // stamps clinic_id from this.clinicId. Passing undefined would produce a
+  // NULL clinic_id on the generated invoice row.
   return new TreatmentsService(
     new TreatmentsRepository(request.server.db, request.clinicId),
-    new InvoicesRepository(request.server.db)
+    new InvoicesRepository(request.server.db, request.clinicId)
   );
 }
 

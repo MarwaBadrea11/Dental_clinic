@@ -11,13 +11,51 @@ import {
   removeAvatarHandler,
   changePasswordHandler,
 } from './auth.controller.js';
-import { successResponse } from '../../utils/response.js';
+import { RegisterClinicSchema } from './register-clinic.schema.js';
+import { RegisterClinicService } from './register-clinic.service.js';
+import { successResponse, errorResponse } from '../../utils/response.js';
 
 export async function authRoutes(fastify) {
   fastify.post('/register', registerHandler);
   fastify.post('/login', loginHandler);
   fastify.post('/refresh', refreshHandler);
   fastify.post('/logout', { preHandler: [authenticate] }, logoutHandler);
+
+  // ── TX-04: Public clinic self-registration ─────────────────────────────────
+  // No preHandler — fully public. Creates clinic + trial subscription + ADMIN
+  // user in a single transaction. The caller logs in separately via /login.
+  fastify.post('/register-clinic', async (request, reply) => {
+    const parsed = RegisterClinicSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const fields = parsed.error.issues.map((i) => ({
+        field:   i.path.join('.'),
+        message: i.message,
+      }));
+      return reply.status(422).send(errorResponse('Validation failed', { fields }));
+    }
+
+    const service = new RegisterClinicService(request.server.db);
+    const { clinic, subscription, user } = await service.register(parsed.data);
+
+    return reply.status(201).send(successResponse({
+      clinic: {
+        id:   clinic.id,
+        name: clinic.name,
+        slug: clinic.slug,
+      },
+      subscription: {
+        status:        subscription.status,
+        plan:          subscription.plan,
+        trial_ends_at: subscription.trial_ends_at,
+      },
+      admin: {
+        id:       user.id,
+        username: user.username,
+        email:    user.email,
+        role:     user.role,
+      },
+    }));
+  });
 
   fastify.get('/me', { preHandler: [authenticate] }, getMeHandler);
   fastify.patch('/me', { preHandler: [authenticate] }, updateMeHandler);

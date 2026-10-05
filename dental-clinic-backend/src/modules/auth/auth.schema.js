@@ -13,6 +13,7 @@ export const RegisterSchema = z.object({
   password: passwordSchema,
   // PATIENT is the role used by the mobile self-registration flow.
   // Staff roles are assigned by admins via the clinic admin panel.
+  // ADMIN_SUPER is excluded from self-registration — created manually by platform operators.
   role: z.enum(['ADMIN', 'DENTIST', 'RECEPTIONIST', 'ACCOUNTANT', 'STOREKEEPER', 'HR', 'PATIENT']),
   // Optional patient fields — only used when role = 'PATIENT'
   phone:         z.string().optional(),

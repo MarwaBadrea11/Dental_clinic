@@ -52,6 +52,9 @@ const PREFIX = 'tx03-sub';
 describe('TX-03: Subscription Enforcement', () => {
   let app;
   let db;
+  // TX-04: ADMIN_SUPER token needed for /api/v1/admin/subscriptions/* tests
+  // (those endpoints are now restricted to ADMIN_SUPER only).
+  let adminSuperToken;
 
   beforeAll(async () => {
     app = await buildApp();
@@ -73,6 +76,25 @@ describe('TX-03: Subscription Enforcement', () => {
       .whereIn('clinic_id', db('clinics').select('id').where('slug', 'LIKE', `${PREFIX}-%`))
       .del();
     await db('clinics').where('slug', 'LIKE', `${PREFIX}-%`).del();
+
+    // Create a platform ADMIN_SUPER user for the admin-endpoint tests.
+    const superEmail = `${PREFIX}-superadmin@test.local`;
+    await db('users').where('email', superEmail).del();
+    const superPw = await bcrypt.hash('SuperPass@1234', 10);
+    await db('users').insert({
+      username:      `${PREFIX}-superadmin`,
+      email:         superEmail,
+      password_hash: superPw,
+      role:          'ADMIN_SUPER',
+      clinic_id:     null,
+      is_active:     true,
+    });
+    const superLogin = await app.inject({
+      method:  'POST',
+      url:     '/api/v1/auth/login',
+      payload: { email: superEmail, password: 'SuperPass@1234' },
+    });
+    adminSuperToken = JSON.parse(superLogin.body).data?.accessToken ?? null;
   });
 
   // ── Setup helpers ──────────────────────────────────────────────────────────
@@ -347,11 +369,11 @@ describe('TX-03: Subscription Enforcement', () => {
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 7. Admin endpoint — GET reads subscription
+  // 7. Admin endpoint — GET reads subscription (TX-04: now requires ADMIN_SUPER)
   // ═══════════════════════════════════════════════════════════════════════════
   describe('PATCH /api/v1/admin/subscriptions/:clinicId', () => {
     it('GET returns the current subscription for a clinic', async () => {
-      const { clinic, token } = await createClinicWithSubscription('admin-get', {
+      const { clinic } = await createClinicWithSubscription('admin-get', {
         status: 'active',
         plan:   'professional',
       });
@@ -359,7 +381,7 @@ describe('TX-03: Subscription Enforcement', () => {
       const res = await app.inject({
         method:  'GET',
         url:     `/api/v1/admin/subscriptions/${clinic.id}`,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${adminSuperToken}` },
       });
 
       expect(res.statusCode).toBe(200);
@@ -371,14 +393,14 @@ describe('TX-03: Subscription Enforcement', () => {
     });
 
     it('PATCH updates subscription status from active to suspended', async () => {
-      const { clinic, token } = await createClinicWithSubscription('admin-patch', {
+      const { clinic } = await createClinicWithSubscription('admin-patch', {
         status: 'active',
       });
 
       const res = await app.inject({
         method:  'PATCH',
         url:     `/api/v1/admin/subscriptions/${clinic.id}`,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${adminSuperToken}` },
         payload: { status: 'suspended' },
       });
 
@@ -393,7 +415,7 @@ describe('TX-03: Subscription Enforcement', () => {
     });
 
     it('PATCH updates status, plan, and notes in one call', async () => {
-      const { clinic, token } = await createClinicWithSubscription('admin-multi', {
+      const { clinic } = await createClinicWithSubscription('admin-multi', {
         status: 'trial',
         plan:   'trial',
       });
@@ -401,7 +423,7 @@ describe('TX-03: Subscription Enforcement', () => {
       const res = await app.inject({
         method:  'PATCH',
         url:     `/api/v1/admin/subscriptions/${clinic.id}`,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${adminSuperToken}` },
         payload: {
           status: 'active',
           plan:   'professional',
@@ -419,14 +441,14 @@ describe('TX-03: Subscription Enforcement', () => {
     });
 
     it('PATCH returns 422 when an invalid status value is supplied', async () => {
-      const { clinic, token } = await createClinicWithSubscription('admin-invalid', {
+      const { clinic } = await createClinicWithSubscription('admin-invalid', {
         status: 'active',
       });
 
       const res = await app.inject({
         method:  'PATCH',
         url:     `/api/v1/admin/subscriptions/${clinic.id}`,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${adminSuperToken}` },
         payload: { status: 'pending' },  // not in the allowed enum
       });
 
@@ -436,14 +458,10 @@ describe('TX-03: Subscription Enforcement', () => {
     });
 
     it('PATCH returns 404 for a non-existent clinicId', async () => {
-      const { token } = await createClinicWithSubscription('admin-404', {
-        status: 'active',
-      });
-
       const res = await app.inject({
         method:  'PATCH',
         url:     '/api/v1/admin/subscriptions/00000000-0000-0000-0000-000000000000',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${adminSuperToken}` },
         payload: { status: 'suspended' },
       });
 

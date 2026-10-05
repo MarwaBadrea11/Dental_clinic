@@ -14,9 +14,18 @@ export class AuthRepository {
     return this.db('users').where({ id }).first();
   }
 
-  async createUser({ username, email, passwordHash, role }) {
+  async createUser({ username, email, passwordHash, role, clinicId }) {
     const [user] = await this.db('users')
-      .insert({ username, email, password_hash: passwordHash, role })
+      .insert({
+        username,
+        email,
+        password_hash: passwordHash,
+        role,
+        // clinic_id is required for all roles except ADMIN_SUPER (enforced by
+        // DB CHECK constraint). Passing undefined lets Postgres apply its default
+        // (NULL), which is valid only for ADMIN_SUPER.
+        ...(clinicId !== undefined ? { clinic_id: clinicId } : {}),
+      })
       .returning('*');
     return user;
   }
@@ -104,16 +113,17 @@ export class AuthRepository {
   // ─── Audit log ───────────────────────────────────────────────────────────────
 
   /**
-   * TX-13: clinicId is now required. Every audit row must be clinic-scoped.
-   * Callers that don't yet have a resolved clinicId (e.g. LOGIN_FAILED before
-   * the user is identified) should pass the default/system clinic id or omit
-   * and let the value be NULL — the migration backfill assigned those rows to
-   * the default clinic, but going forward callers should always supply it.
+   * TX-13: clinicId is now required for clinic-scoped operations.
+   * TX-04: ADMIN_SUPER users have no clinic_id (null). We skip the audit log
+   * insert for null clinicId rather than violating the NOT NULL constraint.
+   * Platform-level ADMIN_SUPER actions are visible in the server logs instead.
    */
   async createAuditLog({ userId, action, resource, resourceId, previousValue, newValue, ipAddress, userAgent, clinicId }) {
-    // TX-13: stamp clinic_id — fire-and-forget errors are swallowed by callers
+    // Skip audit log for ADMIN_SUPER actions (no clinic_id → would violate NOT NULL)
+    if (clinicId == null) return;
+
     await this.db('audit_logs').insert({
-      clinic_id:      clinicId ?? null,
+      clinic_id:      clinicId,
       user_id:        userId ?? null,
       action,
       resource,

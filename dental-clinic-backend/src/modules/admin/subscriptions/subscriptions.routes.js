@@ -1,12 +1,17 @@
 /**
  * TX-03: Admin subscription management routes.
+ * TX-04: Security fix — restricted to ADMIN_SUPER only (was: any ADMIN).
+ *
+ * A regular ADMIN of Clinic A could previously modify Clinic B's subscription.
+ * This is now blocked: only ADMIN_SUPER (a platform operator role) can
+ * read or modify subscriptions via these routes.
  *
  * These routes are intentionally NOT behind attachClinicContext because they
- * operate across clinics — they are super-admin operations that must be able
- * to read/update any clinic's subscription regardless of the caller's own
- * clinic assignment.
+ * operate across clinics.
  *
- * Access control: ADMIN role only (authorize('*') — grants full permission).
+ * NOTE: The /api/v1/admin-super/clinics/:clinicId/subscription route (TX-04)
+ * is the canonical endpoint going forward. These routes are kept for backwards
+ * compatibility but are now gated identically.
  *
  * Prefix registered in app.js: /api/v1/admin
  *
@@ -16,23 +21,25 @@
  */
 
 import { authenticate } from '../../../middleware/authenticate.js';
-import { authorize } from '../../../middleware/authorize.js';
+import { authorizeSuper } from '../../../middleware/authorize.js';
 import { SubscriptionService } from './subscriptions.service.js';
 import { UpdateSubscriptionSchema } from './subscriptions.schema.js';
 import { successResponse, errorResponse } from '../../../utils/response.js';
 
-const adminAuth = [authenticate, authorize('*')];
+// TX-04: Changed from authorize('*') → authorizeSuper() to close the
+// cross-clinic subscription manipulation gap.
+const superAuth = [authenticate, authorizeSuper()];
 
 export async function adminSubscriptionsRoutes(fastify) {
   // ── GET /api/v1/admin/subscriptions/:clinicId ─────────────────────────────
-  fastify.get('/subscriptions/:clinicId', { preHandler: adminAuth }, async (request, reply) => {
+  fastify.get('/subscriptions/:clinicId', { preHandler: superAuth }, async (request, reply) => {
     const service = new SubscriptionService(request.server.db);
     const result  = await service.getByClinicId(request.params.clinicId);
     return reply.status(200).send(successResponse(result));
   });
 
   // ── PATCH /api/v1/admin/subscriptions/:clinicId ───────────────────────────
-  fastify.patch('/subscriptions/:clinicId', { preHandler: adminAuth }, async (request, reply) => {
+  fastify.patch('/subscriptions/:clinicId', { preHandler: superAuth }, async (request, reply) => {
     const parsed = UpdateSubscriptionSchema.safeParse(request.body);
 
     if (!parsed.success) {

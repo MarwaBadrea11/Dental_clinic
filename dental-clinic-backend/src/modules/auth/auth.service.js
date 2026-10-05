@@ -69,7 +69,13 @@ export class AuthService {
     if (existing) throw new ConflictError('Email already registered');
 
     const passwordHash = await hashPassword(dto.password, env.BCRYPT_ROUNDS);
-    const user = await this.repo.createUser({ username: dto.username, email: dto.email, passwordHash, role: dto.role });
+    const user = await this.repo.createUser({
+      username:   dto.username,
+      email:      dto.email,
+      passwordHash,
+      role:       dto.role,
+      clinicId:   dto.clinicId ?? undefined,  // TX-04: passed by registerClinic(); undefined for plain /register
+    });
 
     await this.repo.createAuditLog({
       userId: user.id,
@@ -138,17 +144,18 @@ export class AuthService {
 
     await this.repo.resetFailedLogin(user.id);
 
-    // TX-02: Validate user has clinic assignment before issuing token
-    if (!user.clinic_id) {
-      throw new AppError('User missing clinic assignment. Contact administrator.', 500);
+    // TX-02: Validate user has clinic assignment before issuing token.
+    // TX-04: ADMIN_SUPER is exempt — they are not scoped to any clinic.
+    if (!user.clinic_id && user.role !== 'ADMIN_SUPER') {
+      throw new AppError(500, 'User missing clinic assignment. Contact administrator.');
     }
 
     const permissions = ROLE_PERMISSIONS[user.role] ?? [];
-    const accessToken = signAccessToken({ 
-      sub: user.id, 
-      role: user.role, 
+    const accessToken = signAccessToken({
+      sub:       user.id,
+      role:      user.role,
       permissions,
-      clinic_id: user.clinic_id  // TX-02: Include clinic_id for JWT-based isolation
+      clinic_id: user.clinic_id ?? null,  // null for ADMIN_SUPER
     });
 
     const rawRefreshToken = randomBytes(32).toString('hex');
@@ -184,17 +191,18 @@ export class AuthService {
     const user = await this.repo.findUserById(stored.user_id);
     if (!user || !user.is_active) throw new AuthenticationError('User not found or inactive');
 
-    // TX-02: Validate user has clinic assignment before issuing token
-    if (!user.clinic_id) {
-      throw new AppError('User missing clinic assignment. Contact administrator.', 500);
+    // TX-02: Validate user has clinic assignment before issuing token.
+    // TX-04: ADMIN_SUPER is exempt — they are not scoped to any clinic.
+    if (!user.clinic_id && user.role !== 'ADMIN_SUPER') {
+      throw new AppError(500, 'User missing clinic assignment. Contact administrator.');
     }
 
     const permissions = ROLE_PERMISSIONS[user.role] ?? [];
-    const accessToken = signAccessToken({ 
-      sub: user.id, 
-      role: user.role, 
+    const accessToken = signAccessToken({
+      sub:       user.id,
+      role:      user.role,
       permissions,
-      clinic_id: user.clinic_id  // TX-02: Include clinic_id for JWT-based isolation
+      clinic_id: user.clinic_id ?? null,  // null for ADMIN_SUPER
     });
 
     const newRawToken = randomBytes(32).toString('hex');

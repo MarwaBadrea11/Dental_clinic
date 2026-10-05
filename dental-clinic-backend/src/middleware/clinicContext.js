@@ -97,7 +97,10 @@ export async function attachClinicContext(request, reply) {
     const clinicId = request.user?.clinic_id;
 
     if (!clinicId) {
-      // Old token issued before TX-02 (missing clinic_id) or unauthenticated request
+      // TX-04: An ADMIN_SUPER token would have clinic_id = null. However,
+      // ADMIN_SUPER is blocked earlier in the preHandler chain by authorize(),
+      // which returns a specific 403 before attachClinicContext is called.
+      // Reaching here with no clinic_id means a genuinely outdated token.
       throw new AppError(
         401,
         'Your session is outdated. Please log in again.',

@@ -41,6 +41,12 @@ describe('TX-07: Clinic Isolation - Inventory Module (JWT-Based)', () => {
     const clinicsB = await db('clinics').insert({ name: 'TX07 Inventory Clinic B', slug: 'tx07-inv-b' }).returning('*');
     clinicB = clinicsB[0];
 
+    // TX-03: Insert subscriptions so attachClinicContext passes the subscription check
+    await db('subscriptions').insert([
+      { clinic_id: clinicA.id, plan: 'professional', status: 'active', trial_ends_at: null },
+      { clinic_id: clinicB.id, plan: 'professional', status: 'active', trial_ends_at: null },
+    ]);
+
     const password_hash = await bcrypt.hash('password123', 12);
 
     await db('users').insert({

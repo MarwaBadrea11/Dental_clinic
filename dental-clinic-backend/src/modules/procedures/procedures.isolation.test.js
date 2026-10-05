@@ -56,6 +56,12 @@ describe('TX-04: Procedures Module - Clinic Isolation', () => {
       .returning('*');
     clinicB = clinicsB[0];
 
+    // TX-03: Insert subscriptions so attachClinicContext passes the subscription check
+    await db('subscriptions').insert([
+      { clinic_id: clinicA.id, plan: 'professional', status: 'active', trial_ends_at: null },
+      { clinic_id: clinicB.id, plan: 'professional', status: 'active', trial_ends_at: null },
+    ]);
+
     const password_hash = await bcrypt.hash('password123', 12);
 
     // Create RECEPTIONIST users (have invoices:* permission - semantically correct for procedure catalog)

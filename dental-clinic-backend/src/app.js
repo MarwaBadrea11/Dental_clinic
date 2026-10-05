@@ -29,6 +29,7 @@ import { staffRoutes } from './modules/staff/staff.routes.js';
 import { notesRoutes } from './modules/notes/notes.routes.js';
 import { notificationsRoutes } from './modules/notifications/notifications.routes.js';
 import { settingsRoutes } from './modules/settings/settings.routes.js';
+import { adminSubscriptionsRoutes } from './modules/admin/subscriptions/subscriptions.routes.js';
 import { AppError, ValidationError } from './utils/errors.js';
 import { errorResponse } from './utils/response.js';
 
@@ -142,6 +143,10 @@ export async function buildApp(opts = {}) {
   await fastify.register(notesRoutes, { prefix: '/api/v1/patients' });
   await fastify.register(notificationsRoutes, { prefix: '/api/v1/notifications' });
   await fastify.register(settingsRoutes,      { prefix: '/api/v1/settings' });
+
+  // ─── Admin routes (TX-03: subscription management) ───────────────────────
+  // No attachClinicContext — these routes operate across all clinics.
+  await fastify.register(adminSubscriptionsRoutes, { prefix: '/api/v1/admin' });
 
   return fastify;
 }

@@ -68,6 +68,12 @@ describe('TX-14: Clinic Isolation — inventory_summary_view and payroll_summary
       .insert({ name: 'TX14 View Clinic B', slug: 'tx14-view-b' })
       .returning('*');
 
+    // TX-03: Insert subscriptions so attachClinicContext passes the subscription check
+    await db('subscriptions').insert([
+      { clinic_id: clinicA.id, plan: 'professional', status: 'active', trial_ends_at: null },
+      { clinic_id: clinicB.id, plan: 'professional', status: 'active', trial_ends_at: null },
+    ]);
+
     // ── Seed inventory items per clinic ───────────────────────────────────────
     await db('inventory').insert({
       clinic_id:       clinicA.id,

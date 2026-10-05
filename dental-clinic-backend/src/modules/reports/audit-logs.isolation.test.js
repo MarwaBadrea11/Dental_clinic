@@ -56,6 +56,12 @@ describe('TX-13: Clinic Isolation — Audit Logs', () => {
       .insert({ name: 'TX13 Audit Clinic B', slug: 'tx13-audit-b' })
       .returning('*');
 
+    // TX-03: Insert subscriptions so attachClinicContext passes the subscription check
+    await db('subscriptions').insert([
+      { clinic_id: clinicA.id, plan: 'professional', status: 'active', trial_ends_at: null },
+      { clinic_id: clinicB.id, plan: 'professional', status: 'active', trial_ends_at: null },
+    ]);
+
     const password_hash = await bcrypt.hash('password123', 12);
 
     // ADMIN role has '*' permission — satisfies authorize('*') on the audit-logs route

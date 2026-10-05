@@ -53,6 +53,12 @@ describe('TX-10: Clinic Isolation — Notifications Module', () => {
       .insert({ name: 'TX10 Notif Clinic B', slug: 'tx10-notif-b' })
       .returning('*');
 
+    // TX-03: Insert subscriptions so attachClinicContext passes the subscription check
+    await db('subscriptions').insert([
+      { clinic_id: clinicA.id, plan: 'professional', status: 'active', trial_ends_at: null },
+      { clinic_id: clinicB.id, plan: 'professional', status: 'active', trial_ends_at: null },
+    ]);
+
     const password_hash = await bcrypt.hash('password123', 12);
 
     // One ADMIN user per clinic (ADMIN has notifications:write permission)

@@ -79,6 +79,12 @@ describe('TX-12: Clinic Isolation — Attachments / medical_images Module', () =
       .insert({ name: 'TX12 Attach Clinic B', slug: 'tx12-attach-b' })
       .returning('*');
 
+    // TX-03: Insert subscriptions so attachClinicContext passes the subscription check
+    await db('subscriptions').insert([
+      { clinic_id: clinicA.id, plan: 'professional', status: 'active', trial_ends_at: null },
+      { clinic_id: clinicB.id, plan: 'professional', status: 'active', trial_ends_at: null },
+    ]);
+
     const password_hash = await bcrypt.hash('password123', 12);
 
     // DENTIST has both attachments:read and attachments:* — one token per clinic covers all routes

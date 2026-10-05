@@ -65,6 +65,12 @@ describe('TX-09: Clinic Isolation — Odontogram Module', () => {
       .insert({ name: 'TX09 Odonto Clinic B', slug: 'tx09-odonto-b' })
       .returning('*');
 
+    // TX-03: Insert subscriptions so attachClinicContext passes the subscription check
+    await db('subscriptions').insert([
+      { clinic_id: clinicA.id, plan: 'professional', status: 'active', trial_ends_at: null },
+      { clinic_id: clinicB.id, plan: 'professional', status: 'active', trial_ends_at: null },
+    ]);
+
     const password_hash = await bcrypt.hash('password123', 12);
 
     // One DENTIST user per clinic (DENTIST has odontogram:* permission)

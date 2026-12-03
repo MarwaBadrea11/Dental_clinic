@@ -97,10 +97,19 @@ export async function attachClinicContext(request, reply) {
     const clinicId = request.user?.clinic_id;
 
     if (!clinicId) {
-      // TX-04: An ADMIN_SUPER token would have clinic_id = null. However,
-      // ADMIN_SUPER is blocked earlier in the preHandler chain by authorize(),
-      // which returns a specific 403 before attachClinicContext is called.
-      // Reaching here with no clinic_id means a genuinely outdated token.
+      // TX-04b: ADMIN_SUPER tokens have clinic_id = null. On routes that go
+      // through authorize() they get the specific 403 message there, but on
+      // routes with only [authenticate, attachClinicContext] (e.g. /patients/me)
+      // this is the first place that can detect them — so we do it here too,
+      // with the same actionable message instead of a misleading
+      // "session outdated" error.
+      if (request.user?.role === 'ADMIN_SUPER') {
+        throw new AppError(
+          403,
+          'Admin-Super users cannot access clinic-scoped routes. Use /api/v1/admin-super/ instead.',
+        );
+      }
+      // Genuinely outdated token (pre-TX-02) or unauthenticated request
       throw new AppError(
         401,
         'Your session is outdated. Please log in again.',

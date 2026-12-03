@@ -171,15 +171,19 @@ describe('TX-05: Dashboard Module - Clinic Isolation', () => {
       .returning('*');
     patientB = patientsB[0];
 
-    // Create appointments for TODAY
-    const today = new Date();
-    today.setHours(10, 0, 0, 0);
+    // Create appointments for TODAY.
+    // TX-04b fix: seed at "now", not "today at 10:00 local". The dashboard
+    // query compares DATE(scheduled_at AT TIME ZONE 'UTC') = CURRENT_DATE
+    // (UTC), so a local-10:00 timestamp has the wrong UTC date when the test
+    // runs between local midnight and UTC midnight (e.g. 01:49 local).
+    // "now" always satisfies the UTC-date comparison.
+    const now = new Date();
 
     const appointmentsA = await db('appointments')
       .insert({
         patient_id: patientA.id,
         dentist_id: dentistA.id,
-        scheduled_at: today.toISOString(),
+        scheduled_at: now.toISOString(),
         duration_minutes: 30,
         status: 'SCHEDULED',
         notes: 'TX05Dashboard Appointment A',
@@ -192,7 +196,7 @@ describe('TX-05: Dashboard Module - Clinic Isolation', () => {
       .insert({
         patient_id: patientB.id,
         dentist_id: dentistB.id,
-        scheduled_at: today.toISOString(),
+        scheduled_at: now.toISOString(),
         duration_minutes: 30,
         status: 'SCHEDULED',
         notes: 'TX05Dashboard Appointment B',

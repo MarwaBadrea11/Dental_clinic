@@ -28,7 +28,8 @@ const AdminSuperPage     = lazy(() => import('@/pages/AdminSuperPage'))
 const NotFoundPage       = lazy(() => import('@/pages/NotFoundPage'))
 
 // ── Guards ────────────────────────────────────────────────────────────────────
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+// Exported for direct unit-testing (TX-05) — no behaviour change.
+export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, user } = useAuthStore()
   const location = useLocation()
   if (!isAuthenticated) return <Navigate to={ROUTES.LOGIN} state={{ from: location }} replace />
@@ -37,7 +38,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
-function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
+export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, user } = useAuthStore()
   if (!isAuthenticated) return <>{children}</>
   // Post-login landing: ADMIN_SUPER goes to the platform panel, everyone
@@ -46,7 +47,7 @@ function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
 }
 
 /** ADMIN_SUPER-only guard. Clinic roles are sent to their dashboard. */
-function SuperOnlyRoute({ children }: { children: React.ReactNode }) {
+export function SuperOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, user } = useAuthStore()
   const location = useLocation()
   if (!isAuthenticated) return <Navigate to={ROUTES.LOGIN} state={{ from: location }} replace />

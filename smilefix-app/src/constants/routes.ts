@@ -6,6 +6,9 @@ export const ROUTES = {
   // Dashboard
   DASHBOARD: '/',
 
+  // Admin-Super (platform) panel — only ADMIN_SUPER may reach this
+  ADMIN_SUPER: '/admin-super',
+
   // Patients
   PATIENTS: '/patients',
   PATIENT_DETAIL: '/patients/:id',

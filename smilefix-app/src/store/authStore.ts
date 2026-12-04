@@ -31,20 +31,44 @@ interface AuthState {
 }
 
 function mapRole(role: string): User['role'] {
-  const normalized = role.toLowerCase()
-  if (normalized === 'admin') return 'admin'
-  if (normalized === 'dentist' || normalized === 'doctor') return 'doctor'
-  if (normalized === 'nurse') return 'nurse'
-  return 'receptionist'
+  // Normalise: case-insensitive, ignore underscores ('ADMIN_SUPER' ≡ 'adminsuper')
+  const r = (role ?? '').toLowerCase().replace(/_/g, '')
+  if (r === 'admin')       return 'admin'
+  if (r === 'adminsuper') return 'adminSuper'
+  if (r === 'dentist' || r === 'doctor') return 'doctor'
+  if (r === 'nurse')       return 'nurse'
+  if (r === 'receptionist' || r === 'accountant' || r === 'storekeeper' || r === 'hr') {
+    // Clinic-scoped staff roles that exist in the backend.
+    // Receptionist is the closest front-end role for access-control purposes;
+    // finer-grained role permissions are future work.
+    return 'receptionist'
+  }
+  // Unknown role — return null sentinel so callers can force-logout instead of
+  // granting accidental receptionist access.
+  return null as unknown as User['role']
+}
+
+/** Decode the clinic_id claim directly from a JWT payload (no signature check). */
+function decodeClinicId(token: string | null): string | null {
+  if (!token) return null
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]))
+    return (payload.clinic_id as string) ?? null
+  } catch {
+    return null
+  }
 }
 
 function buildUser(saved: ReturnType<typeof getSavedUser>): User | null {
   if (!saved) return null
+  const role = mapRole(saved.role)
+  if (!role) return null  // unknown role — do not restore; force fresh login
   return {
     id: saved.id,
     name: saved.name ?? saved.username ?? saved.email,
     email: saved.email,
-    role: mapRole(saved.role),
+    role,
+    clinicId: saved.clinicId ?? null,
     specialty: saved.specialty ?? undefined,
     phone: saved.phone ?? undefined,
     bio: saved.bio ?? undefined,
@@ -52,7 +76,12 @@ function buildUser(saved: ReturnType<typeof getSavedUser>): User | null {
   }
 }
 
-function authUserToStoreUser(authUser: AuthUser): User {
+function authUserToStoreUser(authUser: AuthUser, clinicId: string | null): User | null {
+  const role = mapRole(authUser.role)
+  // Unknown role → return null; callers force-logout instead of silently
+  // granting receptionist access.
+  if (!role) return null
+
   const name = authUser.username?.trim()
     || authUser.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
@@ -60,7 +89,8 @@ function authUserToStoreUser(authUser: AuthUser): User {
     id: authUser.id,
     name,
     email: authUser.email,
-    role: mapRole(authUser.role),
+    role,
+    clinicId,
     specialty: authUser.specialty ?? undefined,
     phone: authUser.phone ?? undefined,
     bio: authUser.bio ?? undefined,
@@ -118,13 +148,24 @@ export const useAuthStore = create<AuthState>((set) => ({
       specialty: user.specialty ?? null,
       bio: user.bio ?? null,
       avatar: user.avatar,
+      clinicId: user.clinicId ?? null,
     })
     set({ user, isAuthenticated: true })
   },
 
   syncFromAuthUser: (authUser) => {
+    const clinicId = decodeClinicId(getAccessToken())
+    const user = authUserToStoreUser(authUser, clinicId)
+
+    if (!user) {
+      // Unknown role — refuse to build a session (force logout).
+      clearTokens()
+      clearUser()
+      set({ user: null, isAuthenticated: false })
+      throw new Error(`Unknown role '${authUser.role}' — access denied.`)
+    }
+
     persistAuthUser(authUser)
-    const user = authUserToStoreUser(authUser)
     set({ user, isAuthenticated: true })
   },
 
@@ -151,10 +192,19 @@ export const useAuthStore = create<AuthState>((set) => ({
       return
     }
 
+    const clinicId = decodeClinicId(token)
+
     try {
       const authUser = await fetchMe()
+      const user = authUserToStoreUser(authUser, clinicId)
+      if (!user) {
+        // Unknown role on rehydrate — treat as unauthenticated.
+        clearTokens()
+        clearUser()
+        set({ user: null, isAuthenticated: false })
+        return
+      }
       persistAuthUser(authUser)
-      const user = authUserToStoreUser(authUser)
       set({ user, isAuthenticated: true })
     } catch {
       const user = buildUser(getSavedUser())

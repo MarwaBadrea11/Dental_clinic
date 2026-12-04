@@ -24,19 +24,33 @@ const NotificationsPage  = lazy(() => import('@/pages/NotificationsPage'))
 const SettingsPage       = lazy(() => import('@/pages/SettingsPage'))
 const LoginPage          = lazy(() => import('@/pages/LoginPage'))
 const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'))
+const AdminSuperPage     = lazy(() => import('@/pages/AdminSuperPage'))
 const NotFoundPage       = lazy(() => import('@/pages/NotFoundPage'))
 
 // ── Guards ────────────────────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuthStore()
+  const { isAuthenticated, user } = useAuthStore()
   const location = useLocation()
   if (!isAuthenticated) return <Navigate to={ROUTES.LOGIN} state={{ from: location }} replace />
+  // ADMIN_SUPER has no clinic — never allow clinic-scoped screens.
+  if (user?.role === 'adminSuper') return <Navigate to={ROUTES.ADMIN_SUPER} replace />
   return <>{children}</>
 }
 
 function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuthStore()
-  if (isAuthenticated) return <Navigate to={ROUTES.DASHBOARD} replace />
+  const { isAuthenticated, user } = useAuthStore()
+  if (!isAuthenticated) return <>{children}</>
+  // Post-login landing: ADMIN_SUPER goes to the platform panel, everyone
+  // else to the clinic dashboard.
+  return <Navigate to={user?.role === 'adminSuper' ? ROUTES.ADMIN_SUPER : ROUTES.DASHBOARD} replace />
+}
+
+/** ADMIN_SUPER-only guard. Clinic roles are sent to their dashboard. */
+function SuperOnlyRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, user } = useAuthStore()
+  const location = useLocation()
+  if (!isAuthenticated) return <Navigate to={ROUTES.LOGIN} state={{ from: location }} replace />
+  if (user?.role !== 'adminSuper') return <Navigate to={ROUTES.DASHBOARD} replace />
   return <>{children}</>
 }
 
@@ -66,6 +80,9 @@ export function AppRouter() {
         {/* Auth */}
         <Route path={ROUTES.LOGIN}           element={<PublicOnlyRoute><PageWrapper><LoginPage /></PageWrapper></PublicOnlyRoute>} />
         <Route path={ROUTES.FORGOT_PASSWORD} element={<PublicOnlyRoute><PageWrapper><ForgotPasswordPage /></PageWrapper></PublicOnlyRoute>} />
+
+        {/* Admin-Super (platform) — no clinic scope, no clinic navigation */}
+        <Route path={ROUTES.ADMIN_SUPER}     element={<SuperOnlyRoute><PageWrapper><AdminSuperPage /></PageWrapper></SuperOnlyRoute>} />
 
         {/* Dashboard */}
         <Route path="/"                      element={<Protected><DashboardPage /></Protected>} />

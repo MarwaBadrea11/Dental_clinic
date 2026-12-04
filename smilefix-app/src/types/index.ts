@@ -22,7 +22,10 @@ export interface User {
   id: string
   name: string
   email: string
-  role: 'admin' | 'doctor' | 'receptionist' | 'nurse'
+  /** 'adminSuper' is platform-level (ADMIN_SUPER) — not scoped to any clinic. */
+  role: 'admin' | 'adminSuper' | 'doctor' | 'receptionist' | 'nurse'
+  /** The user's clinic (UUID). null only for ADMIN_SUPER. */
+  clinicId: string | null
   specialty?: string
   phone?: string
   bio?: string

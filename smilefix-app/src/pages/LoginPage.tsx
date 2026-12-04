@@ -182,7 +182,12 @@ export default function LoginPage() {
     try {
       const result = await apiLogin({ email: email.trim(), password })
       syncFromAuthUser(result.user)
-      navigate(from, { replace: true })
+      // Route by role: ADMIN_SUPER lands on the platform panel, never the
+      // clinic dashboard (which would 403 every request).
+      // syncFromAuthUser is synchronous on the store (zustand set is sync).
+      const { user } = useAuthStore.getState()
+      const target = user?.role === 'adminSuper' ? ROUTES.ADMIN_SUPER : from
+      navigate(target, { replace: true })
     } catch (err: unknown) {
       setLoginError(err instanceof Error ? err.message : 'Invalid credentials. Please try again.')
     } finally {
@@ -288,7 +293,7 @@ export default function LoginPage() {
                     <input
                       id="login-email" type="email" autoComplete="email" required
                       value={email} onChange={(e) => setEmail(e.target.value)}
-                      placeholder="dr.smith@smilefix.com"
+                      placeholder="name@clinic.com"
                       style={inputBaseStyle(isRTL)}
                       onFocus={onFocus} onBlur={onBlur}
                     />

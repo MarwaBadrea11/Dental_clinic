@@ -95,11 +95,19 @@ export function clearTokens() {
 
 const USER_KEY = 'smilefix_user'
 
-export function saveUser(user: AuthUser & { name?: string; avatar?: string }) {
+/** Extra fields persisted alongside AuthUser (authStore owns these). */
+type PersistedUser = AuthUser & {
+  name?: string
+  avatar?: string
+  /** The user's clinic (from the JWT). Null for ADMIN_SUPER. */
+  clinicId?: string | null
+}
+
+export function saveUser(user: PersistedUser) {
   localStorage.setItem(USER_KEY, JSON.stringify(user))
 }
 
-export function getSavedUser(): (AuthUser & { name?: string; avatar?: string }) | null {
+export function getSavedUser(): PersistedUser | null {
   try {
     const raw = localStorage.getItem(USER_KEY)
     return raw ? JSON.parse(raw) : null

@@ -134,7 +134,7 @@ export default function ForgotPasswordPage() {
                   <Input
                     label={t('auth.emailAddress')}
                     type="email"
-                    placeholder="dr.smith@smilefix.com"
+                    placeholder="name@clinic.com"
                     leftIcon={<Mail size={16} />}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}

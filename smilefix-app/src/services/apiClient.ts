@@ -31,9 +31,11 @@ function buildUrl(path: string): string {
 const PUBLIC_PATHS = [
   '/api/v1/auth/login',
   '/api/v1/auth/register',
+  '/api/v1/auth/register-clinic',   // TX-05: public self-service clinic registration
   '/api/v1/health',
   '/auth/login',
   '/auth/register',
+  '/auth/register-clinic',
   '/health',
 ]
 
@@ -170,6 +172,24 @@ async function request<T>(
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+
+  // ── 402: subscription blocked (suspended / cancelled / expired trial) ─────
+  // This is NOT an auth failure — the user is still validly logged in, so we
+  // must NOT clear tokens, refresh, or trigger session-expired. A global
+  // listener (App shell) shows the subscription status screen instead.
+  if (res.status === 402) {
+    let msg = 'Your clinic subscription is not active. Contact your administrator.'
+    let fields: { field: string; message: string }[] = []
+    try {
+      const json = await res.json()
+      msg = json?.error ?? msg
+      fields = json?.meta?.fields ?? []
+    } catch { /* non-JSON body — keep default message */ }
+    window.dispatchEvent(new CustomEvent('subscription:blocked', {
+      detail: { message: msg },
+    }))
+    throw new ApiError(402, msg, fields.length ? fields : undefined)
+  }
 
   // Fallback: if server still returns 401, retry once after a fresh token
   if (res.status === 401 && retry) {
